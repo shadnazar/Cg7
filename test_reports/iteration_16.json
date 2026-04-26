@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 16 backend test pass — 15/15 pytest cases green against the public REACT_APP_BACKEND_URL. Covered the new POST /api/orders stock validation + decrement (single, combo, TBL skip, out-of-stock 400), per-niche banner_carousel/reviews/faqs/dermatologist persistence in /api/admin/site-settings, /api/admin/products/reorder bulk update, full ProductCreate→GET→DELETE lifecycle in cosmetics niche, PUT /api/admin/products/anti-aging-serum 4-field update, /api/admin/concerns + /api/admin/categories niche field, multipart /api/admin/upload-image, niche-filtered /api/products non-overlap, and TBL auto-flip sanity. No code edits required to the application — all flows behave as specified.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/orders", "issue": "Stock decrement is non-atomic: validation reads stock_qty, then writes happen after order insert. Concurrent orders can both pass the check on stock=1 and oversell. Consider $inc with a guard ({stock_qty: {$gte: qty}}) and rollback on failure."},
+      {"endpoint": "POST /api/orders", "issue": "Both items[] and combo_id paths can run together for the same order — items decrement once, then the combo line decrements every product_slug AGAIN by 1 (including the same slug if it appears in both). Frontend currently sends only one or the other so it is latent, but should be guarded server-side."},
+      {"endpoint": "PUT /api/admin/site-settings (niche_settings)", "issue": "Whole-document overwrite of niche_settings — no shallow/deep merge. If a UI submits only one niche, the other two niches are wiped (test sends full dict so this is hidden). Recommend per-niche endpoint or deep merge."},
+      {"endpoint": "POST /api/admin/products/reorder", "issue": "Silently accepts unknown slugs (only counts matched). Response should include a not_found list for admin UX (carry-over from iteration 15)."},
+      {"endpoint": "POST /api/admin/concerns/graphics-builder-2/upload-image", "issue": "This URL referenced in the review request does NOT exist in code. The actual upload endpoint is POST /api/admin/upload-image (returns base64 data URL). Tested that one — works."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iter16_orders_niche_settings.py",
+    "/app/test_reports/pytest/iter16_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Make order stock decrement atomic via conditional $inc to prevent overselling under concurrency.",
+    "(Optional) Document or guard against simultaneous items[] + combo_id payloads to avoid double-decrement of overlapping slugs.",
+    "(Optional) Make /api/admin/site-settings niche_settings a deep-merge (or expose PUT /api/admin/site-settings/niche/{niche}).",
+    "(Optional) /api/admin/products/reorder: surface unknown-slug list in response."
+  ],
+  "critical_code_review_comments": [
+    "create_order in server.py: stock validation/decrement is not in a transaction. Race condition risk between validate-and-decrement steps.",
+    "products.py is now ~1027 lines — consider splitting into products.py / combos.py / coupons.py / site_settings.py / before_after.py / upload.py.",
+    "verify_auth is duplicated across concerns.py and products.py — extract to shared dependency.",
+    "OrderCreate.items is List[Dict[str, Any]] — no per-item validation. Could let through items missing slug or with negative quantity. Promote to a Pydantic OrderItem model.",
+    "The review request mentions POST /api/admin/concerns/graphics-builder-2/upload-image — that route does not exist. Frontend uses POST /api/admin/upload-image (single shared endpoint). Worth confirming no admin UI is calling the non-existent path."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter16_orders_niche_settings.py"],
+  "success_rate": {"backend": "100% (15/15)", "frontend": "not tested (skipped per request)"},
+  "test_credentials": "admin password celestaglow2024 via POST /api/admin/login (matches /app/memory/test_credentials.md).",
+  "seed_data_creation": "All test data ephemeral — qa-test-prod, test-concern-iter16, test-cat-iter16 are created and deleted within tests. anti-aging-serum stock is reset to 100, sort_order restored, niche_settings restored from pre-test snapshot. Combo flow resets all underlying live product stocks to 100 after running.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Iteration 16 covered the order stock decrement flow + per-niche carousel/reviews/faqs/dermatologist persistence + product full CRUD + niche filter integrity + admin upload. Pytest file at /app/backend/tests/test_iter16_orders_niche_settings.py is reusable as regression. Note: the upload-image multipart test must use raw requests (not the JSON-headered session) to preserve multipart boundary. The review-request URL /api/admin/concerns/graphics-builder-2/upload-image does NOT exist; only /api/admin/upload-image does. Frontend not tested per main agent's instruction.",
+  "rca of the issue": "n/a — no failures."
+}

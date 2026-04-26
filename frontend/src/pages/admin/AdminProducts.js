@@ -185,6 +185,29 @@ function AdminProducts() {
     } catch (err) { alert(err.response?.data?.detail || 'Reorder failed'); }
   };
 
+  const reorderBySlugs = async (orderedSlugs) => {
+    const items = orderedSlugs.map((slug, i) => ({ slug, sort_order: i + 1 }));
+    try {
+      await axios.post(`${API}/admin/products/reorder`, { items }, { headers });
+      fetchAll();
+    } catch (err) { alert(err.response?.data?.detail || 'Reorder failed'); }
+  };
+
+  // Drag & drop state — only the slug being dragged
+  const [draggingSlug, setDraggingSlug] = useState(null);
+  const [dragOverSlug, setDragOverSlug] = useState(null);
+  const handleDrop = (targetSlug) => {
+    if (!draggingSlug || draggingSlug === targetSlug) { setDraggingSlug(null); setDragOverSlug(null); return; }
+    const arr = [...products];
+    const fromIdx = arr.findIndex(p => p.slug === draggingSlug);
+    const toIdx = arr.findIndex(p => p.slug === targetSlug);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = arr.splice(fromIdx, 1);
+    arr.splice(toIdx, 0, moved);
+    setDraggingSlug(null); setDragOverSlug(null);
+    reorderBySlugs(arr.map(p => p.slug));
+  };
+
   const deleteProduct = async (slug) => {
     if (!window.confirm(`Delete product "${slug}"?`)) return;
     try {
@@ -389,7 +412,17 @@ function AdminProducts() {
               return <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-center text-sm text-amber-800">No products match the current filters.</div>;
             }
             return filtered.map(product => (
-            <div key={product.slug} className={`bg-white rounded-2xl border ${product.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'} p-4`} data-testid={`admin-product-${product.slug}`}>
+            <div
+              key={product.slug}
+              draggable
+              onDragStart={(e) => { setDraggingSlug(product.slug); e.dataTransfer.effectAllowed = 'move'; }}
+              onDragOver={(e) => { e.preventDefault(); if (draggingSlug && draggingSlug !== product.slug) setDragOverSlug(product.slug); }}
+              onDragLeave={() => setDragOverSlug(null)}
+              onDrop={(e) => { e.preventDefault(); handleDrop(product.slug); }}
+              onDragEnd={() => { setDraggingSlug(null); setDragOverSlug(null); }}
+              className={`bg-white rounded-2xl border ${product.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'} ${draggingSlug === product.slug ? 'opacity-40 scale-[0.98]' : ''} ${dragOverSlug === product.slug ? 'ring-2 ring-emerald-400' : ''} p-4 transition-all cursor-move`}
+              data-testid={`admin-product-${product.slug}`}
+            >
               {editProduct?.slug === product.slug ? (
                 /* Edit Mode */
                 <div className="space-y-3">
@@ -531,6 +564,9 @@ function AdminProducts() {
               ) : (
                 /* View Mode */
                 <div className="flex items-center gap-4">
+                  <div className="text-gray-300 hover:text-gray-500 cursor-grab" title="Drag to reorder" data-testid={`drag-handle-${product.slug}`}>
+                    <GripVertical size={18} />
+                  </div>
                   <div className="w-16 h-16 bg-gray-100 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden">
                     {product.images?.[0] ? <img src={product.images[0]} alt="" className="w-full h-full object-cover" /> : <Package className="w-6 h-6 text-gray-400" />}
                   </div>

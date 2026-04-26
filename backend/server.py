@@ -355,6 +355,31 @@ async def verify_payment(payment_data: RazorpayPaymentVerify):
 
 @api_router.post("/orders", response_model=Order)
 async def create_order(order_input: OrderCreate):
+    # ===== STOCK VALIDATION + DECREMENT =====
+    # Build a list of (slug, qty) tuples from incoming items + combo (combos decrement underlying products too)
+    stock_changes = []  # list of (slug, qty)
+    if order_input.items:
+        for it in order_input.items:
+            slug = it.get('slug') or it.get('product_slug')
+            qty = int(it.get('quantity') or 1)
+            if slug:
+                stock_changes.append((slug, qty))
+    if order_input.combo_id:
+        combo = await db.combos.find_one({"combo_id": order_input.combo_id}, {"_id": 0})
+        if combo:
+            for slug in (combo.get('product_slugs') or []):
+                stock_changes.append((slug, 1))
+    # Validate stock for non-TBL products
+    for slug, qty in stock_changes:
+        prod = await db.products.find_one({"slug": slug}, {"_id": 0, "stock_qty": 1, "is_to_be_launched": 1, "name": 1})
+        if not prod:
+            continue
+        if prod.get("is_to_be_launched"):
+            continue  # preorder — don't deduct stock
+        available = prod.get("stock_qty")
+        if available is not None and available < qty:
+            raise HTTPException(status_code=400, detail=f"Out of stock: {prod.get('name', slug)} (only {available} left)")
+
     order_obj = Order(**order_input.model_dump())
     
     if order_obj.payment_method == "COD":
@@ -389,6 +414,15 @@ async def create_order(order_input: OrderCreate):
         })
     
     await db.orders.insert_one(doc)
+
+    # Decrement stock_qty on live (non-TBL) products
+    for slug, qty in stock_changes:
+        prod = await db.products.find_one({"slug": slug}, {"_id": 0, "is_to_be_launched": 1})
+        if prod and not prod.get("is_to_be_launched"):
+            await db.products.update_one(
+                {"slug": slug},
+                {"$inc": {"stock_qty": -qty}, "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
+            )
     
     # Generate referral code for this customer
     referral_data = await referral_service.create_referral({

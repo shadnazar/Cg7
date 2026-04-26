@@ -301,9 +301,6 @@ function ShopPage() {
                       </span>
                     )}
                   </div>
-                  <button aria-label="Wishlist" className="absolute top-10 right-3 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur ring-1 ring-gray-200 flex items-center justify-center text-gray-300 hover:text-rose-500 hover:bg-white hover:ring-rose-200 transition-all opacity-100 group-hover:scale-110">
-                    <Heart size={14} />
-                  </button>
 
                   {/* IMAGE */}
                   <Link to={`/product/${product.slug}`} className="block">

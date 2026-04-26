@@ -5,7 +5,9 @@ import { ArrowRight, ChevronRight, Flame, Sparkles } from 'lucide-react';
 import SearchBar from '../components/SearchBar';
 import TrustStrip from '../components/TrustStrip';
 import NicheHero from '../components/NicheHero';
+import HeroCarousel from '../components/HeroCarousel';
 import CircularCategoryStrip from '../components/CircularCategoryStrip';
+import { ReviewsSection, DermatologistSection, FaqSection } from '../components/NicheSections';
 import { ProductCard } from './ConcernCategoryPage';
 
 const API = process.env.REACT_APP_BACKEND_URL;
@@ -107,6 +109,21 @@ export default function SkincareHome() {
         <TrustStrip accent={accent} accentBg={accentBg} />
       </div>
 
+      {/* Per-niche banner carousel */}
+      {(() => {
+        const banners = (Array.isArray(niche.banner_carousel) && niche.banner_carousel.length > 0)
+          ? niche.banner_carousel
+          : [];
+        const autoplay = niche.carousel_autoplay_ms || 2000;
+        const sorted = [...banners].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        if (sorted.length === 0) return null;
+        return (
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 sm:mt-7">
+            <HeroCarousel banners={sorted} autoplayMs={autoplay} className="rounded-2xl sm:rounded-3xl ring-1 ring-stone-200/70" />
+          </div>
+        );
+      })()}
+
       {bs.enabled !== false && (
         <section className="max-w-7xl mx-auto px-3 sm:px-6 py-8 sm:py-12">
           <div className="flex items-end justify-between mb-4 sm:mb-6 px-1 sm:px-0">
@@ -135,6 +152,10 @@ export default function SkincareHome() {
           )}
         </section>
       )}
+
+      {niche.show_reviews && <ReviewsSection accent={accent} accentDark={accentDark} reviews={niche.reviews} title={niche.reviews_title} eyebrow={niche.reviews_eyebrow} />}
+      {niche.show_dermatologist && <DermatologistSection accent={accent} accentDark={accentDark} cfg={niche.dermatologist} />}
+      {niche.show_faq && <FaqSection accent={accent} faqs={niche.faqs} title={niche.faq_title} eyebrow={niche.faq_eyebrow} />}
 
       {ctaCfg.enabled !== false && (
         <section className="relative overflow-hidden" style={{ background: `linear-gradient(to right, ${ctaCfg.bg_from || '#0e7490'}, ${ctaCfg.bg_via || '#155e75'}, ${ctaCfg.bg_to || '#115e59'})` }}>

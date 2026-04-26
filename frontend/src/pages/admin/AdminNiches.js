@@ -152,9 +152,13 @@ export default function AdminNiches() {
 
   const tabs = [
     { id: 'hero', label: 'Hero Banner', icon: ImageIcon },
+    { id: 'carousel', label: 'Banner Carousel', icon: Layers },
     { id: 'bestsellers', label: 'Bestsellers Grid', icon: Flame },
     { id: 'cta', label: 'CTA Section', icon: MessageSquare },
-    { id: 'sections', label: 'Sections / Visibility', icon: Layers },
+    { id: 'reviews', label: 'Reviews', icon: MessageSquare },
+    { id: 'faq', label: 'FAQ', icon: MessageSquare },
+    { id: 'dermat', label: 'Dermatologist', icon: Sparkles },
+    { id: 'sections', label: 'Sections / Visibility', icon: Eye },
     { id: 'strip', label: 'Circular Strip', icon: Sparkles },
   ];
 
@@ -352,6 +356,192 @@ export default function AdminNiches() {
               </div>
             )}
 
+            {activeTab === 'carousel' && (
+              <div className="space-y-4" data-testid={`carousel-${activeNiche}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs text-gray-500">Per-niche banner carousel — appears just under the Trust Strip.</p>
+                    <p className="text-[10px] text-gray-400">Anti-Aging falls back to the global carousel if empty. Skincare/Cosmetics show no carousel when empty.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Field label="Autoplay ms (≥1500)">
+                      <input type="number" min={1500} value={cur.carousel_autoplay_ms || 2000} onChange={e => setCur({ ...cur, carousel_autoplay_ms: Math.max(1500, Number(e.target.value) || 2000) })} className="w-24 px-2 py-1.5 border rounded-lg text-xs" />
+                    </Field>
+                    <button
+                      onClick={() => {
+                        const list = Array.isArray(cur.banner_carousel) ? [...cur.banner_carousel] : [];
+                        list.push({ id: `b${Date.now()}`, image: '', cta_link: '/shop', sort_order: list.length + 1 });
+                        setCur({ ...cur, banner_carousel: list });
+                      }}
+                      className="bg-green-600 text-white px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 self-end"
+                      data-testid={`add-banner-${activeNiche}`}
+                    >+ Add Banner</button>
+                  </div>
+                </div>
+                {(cur.banner_carousel || []).length === 0 ? (
+                  <div className="bg-stone-50 ring-1 ring-stone-200 rounded-xl p-6 text-center text-xs text-stone-600">No banners yet. Click "Add Banner" to create one.</div>
+                ) : (
+                  <div className="space-y-3">
+                    {[...(cur.banner_carousel || [])].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)).map((b, i) => {
+                      const list = cur.banner_carousel || [];
+                      const idx = list.findIndex(x => x.id === b.id);
+                      const update = (k, v) => {
+                        const next = [...list];
+                        next[idx] = { ...next[idx], [k]: v };
+                        setCur({ ...cur, banner_carousel: next });
+                      };
+                      const remove = () => setCur({ ...cur, banner_carousel: list.filter(x => x.id !== b.id) });
+                      const moveUp = () => {
+                        const next = [...list];
+                        const cs = next.filter(x => x.id !== b.id);
+                        const newSort = (b.sort_order || 1) - 1;
+                        cs.forEach(x => { if ((x.sort_order || 0) === newSort) x.sort_order = b.sort_order; });
+                        next[idx] = { ...next[idx], sort_order: Math.max(1, newSort) };
+                        setCur({ ...cur, banner_carousel: next });
+                      };
+                      const moveDown = () => {
+                        const next = [...list];
+                        const cs = next.filter(x => x.id !== b.id);
+                        const newSort = (b.sort_order || 1) + 1;
+                        cs.forEach(x => { if ((x.sort_order || 0) === newSort) x.sort_order = b.sort_order; });
+                        next[idx] = { ...next[idx], sort_order: newSort };
+                        setCur({ ...cur, banner_carousel: next });
+                      };
+                      return (
+                        <div key={b.id} className="bg-white border border-gray-200 rounded-xl p-3 flex flex-col sm:flex-row gap-3" data-testid={`banner-row-${activeNiche}-${i}`}>
+                          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <ImageInput value={b.image} onChange={v => update('image', v)} headers={headers} label={`Banner ${b.sort_order || i + 1} image`} testId={`banner-img-${activeNiche}-${i}`} />
+                            <div className="grid grid-cols-2 gap-2">
+                              <Field label="Title (optional)"><input value={b.title || ''} onChange={e => update('title', e.target.value)} className="w-full px-2.5 py-1.5 border rounded-lg text-xs" /></Field>
+                              <Field label="Subtitle (optional)"><input value={b.subtitle || ''} onChange={e => update('subtitle', e.target.value)} className="w-full px-2.5 py-1.5 border rounded-lg text-xs" /></Field>
+                              <Field label="CTA Link"><input value={b.cta_link || ''} onChange={e => update('cta_link', e.target.value)} placeholder="/shop" className="w-full px-2.5 py-1.5 border rounded-lg text-xs" /></Field>
+                              <Field label="Sort order"><input type="number" value={b.sort_order || 0} onChange={e => update('sort_order', Number(e.target.value))} className="w-full px-2.5 py-1.5 border rounded-lg text-xs" /></Field>
+                            </div>
+                          </div>
+                          <div className="flex sm:flex-col gap-1 justify-center">
+                            <button onClick={moveUp} className="p-1.5 hover:bg-gray-100 rounded-lg text-xs" title="Up">↑</button>
+                            <button onClick={moveDown} className="p-1.5 hover:bg-gray-100 rounded-lg text-xs" title="Down">↓</button>
+                            <button onClick={remove} className="p-1.5 hover:bg-red-50 text-red-600 rounded-lg" title="Delete" data-testid={`delete-banner-${activeNiche}-${i}`}><Trash2 size={14} /></button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'reviews' && (
+              <div className="space-y-3" data-testid={`reviews-${activeNiche}`}>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Field label="Section title"><input value={cur.reviews_title || ''} onChange={e => setCur({ ...cur, reviews_title: e.target.value })} placeholder="What our community says" className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                    <Field label="Eyebrow"><input value={cur.reviews_eyebrow || ''} onChange={e => setCur({ ...cur, reviews_eyebrow: e.target.value })} placeholder="Real customers · Real results" className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  </div>
+                  <button onClick={() => setCur({ ...cur, reviews: [...(cur.reviews || []), { name: 'Customer', age: '', city: '', rating: 5, days: 30, body: '', verified: true }] })} className="bg-green-600 text-white px-3 py-2 rounded-lg text-xs font-bold self-end">+ Add Review</button>
+                </div>
+                {(cur.reviews || []).length === 0 ? (
+                  <div className="bg-stone-50 ring-1 ring-stone-200 rounded-xl p-5 text-center text-xs text-stone-600">No custom reviews — using built-in defaults. Click "+ Add Review" to override.</div>
+                ) : (
+                  <div className="space-y-2">
+                    {(cur.reviews || []).map((r, i) => {
+                      const update = (k, v) => {
+                        const next = [...(cur.reviews || [])];
+                        next[i] = { ...next[i], [k]: v };
+                        setCur({ ...cur, reviews: next });
+                      };
+                      const remove = () => setCur({ ...cur, reviews: (cur.reviews || []).filter((_, x) => x !== i) });
+                      return (
+                        <div key={i} className="bg-white border border-gray-200 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-12 gap-2" data-testid={`review-row-${activeNiche}-${i}`}>
+                          <input value={r.name} onChange={e => update('name', e.target.value)} placeholder="Name" className="sm:col-span-2 px-2 py-1.5 border rounded-lg text-xs" />
+                          <input value={r.age || ''} onChange={e => update('age', e.target.value)} placeholder="Age" className="sm:col-span-1 px-2 py-1.5 border rounded-lg text-xs" />
+                          <input value={r.city || ''} onChange={e => update('city', e.target.value)} placeholder="City" className="sm:col-span-2 px-2 py-1.5 border rounded-lg text-xs" />
+                          <input type="number" min="1" max="5" value={r.rating || 5} onChange={e => update('rating', Number(e.target.value))} placeholder="★" className="sm:col-span-1 px-2 py-1.5 border rounded-lg text-xs" />
+                          <input type="number" value={r.days || 30} onChange={e => update('days', Number(e.target.value))} placeholder="Days" className="sm:col-span-1 px-2 py-1.5 border rounded-lg text-xs" />
+                          <input value={r.body} onChange={e => update('body', e.target.value)} placeholder="Review text" className="sm:col-span-4 px-2 py-1.5 border rounded-lg text-xs" />
+                          <button onClick={remove} className="sm:col-span-1 bg-red-50 text-red-600 rounded-lg p-1.5"><Trash2 size={14} /></button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'faq' && (
+              <div className="space-y-3" data-testid={`faq-${activeNiche}`}>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Field label="Section title"><input value={cur.faq_title || ''} onChange={e => setCur({ ...cur, faq_title: e.target.value })} placeholder="Got questions?" className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                    <Field label="Eyebrow"><input value={cur.faq_eyebrow || ''} onChange={e => setCur({ ...cur, faq_eyebrow: e.target.value })} placeholder="Frequently asked" className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  </div>
+                  <button onClick={() => setCur({ ...cur, faqs: [...(cur.faqs || []), { q: 'New question?', a: 'Answer here…' }] })} className="bg-green-600 text-white px-3 py-2 rounded-lg text-xs font-bold self-end">+ Add Q&A</button>
+                </div>
+                {(cur.faqs || []).length === 0 ? (
+                  <div className="bg-stone-50 ring-1 ring-stone-200 rounded-xl p-5 text-center text-xs text-stone-600">No custom FAQs — using built-in defaults. Click "+ Add Q&A" to override.</div>
+                ) : (
+                  <div className="space-y-2">
+                    {(cur.faqs || []).map((f, i) => {
+                      const update = (k, v) => {
+                        const next = [...(cur.faqs || [])];
+                        next[i] = { ...next[i], [k]: v };
+                        setCur({ ...cur, faqs: next });
+                      };
+                      const remove = () => setCur({ ...cur, faqs: (cur.faqs || []).filter((_, x) => x !== i) });
+                      return (
+                        <div key={i} className="bg-white border border-gray-200 rounded-xl p-3 space-y-2" data-testid={`faq-row-${activeNiche}-${i}`}>
+                          <input value={f.q} onChange={e => update('q', e.target.value)} placeholder="Question" className="w-full px-3 py-2 border rounded-lg text-sm font-bold" />
+                          <textarea rows={2} value={f.a} onChange={e => update('a', e.target.value)} placeholder="Answer" className="w-full px-3 py-2 border rounded-lg text-sm" />
+                          <div className="flex justify-end"><button onClick={remove} className="bg-red-50 text-red-600 rounded-lg px-2 py-1 text-xs flex items-center gap-1"><Trash2 size={12} /> Remove</button></div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'dermat' && (
+              <div className="space-y-4" data-testid={`dermat-${activeNiche}`}>
+                <p className="text-xs text-gray-500">Customize the dermatologist credibility section. All fields support leaving blank to use built-in defaults.</p>
+                <ImageInput value={cur.dermatologist?.image} onChange={v => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), image: v } })} headers={headers} label="Dermatologist image" testId={`dermat-img-${activeNiche}`} />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Eyebrow"><input value={cur.dermatologist?.eyebrow || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), eyebrow: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  <Field label="Title — Part 1"><input value={cur.dermatologist?.title_part1 || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), title_part1: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  <Field label="Title — Italic highlight"><input value={cur.dermatologist?.title_highlight || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), title_highlight: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  <Field label="Title — Suffix"><input value={cur.dermatologist?.title_suffix || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), title_suffix: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                </div>
+                <Field label="Body paragraph">
+                  <textarea rows={3} value={cur.dermatologist?.body || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), body: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+                </Field>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="CTA label"><input value={cur.dermatologist?.cta_label || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), cta_label: e.target.value } })} className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                  <Field label="CTA link"><input value={cur.dermatologist?.cta_link || ''} onChange={e => setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), cta_link: e.target.value } })} placeholder="/consultation" className="w-full px-3 py-2 border rounded-lg text-sm" /></Field>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold tracking-wider uppercase text-gray-500 mb-1.5 block">Stat tiles (3 max)</label>
+                  <div className="space-y-2">
+                    {([0, 1, 2]).map(i => {
+                      const stats = cur.dermatologist?.stats || [];
+                      const s = stats[i] || { num: '', label: '' };
+                      const update = (k, v) => {
+                        const next = [...stats];
+                        while (next.length <= i) next.push({ num: '', label: '' });
+                        next[i] = { ...next[i], [k]: v };
+                        setCur({ ...cur, dermatologist: { ...(cur.dermatologist || {}), stats: next } });
+                      };
+                      return (
+                        <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input value={s.num} onChange={e => update('num', e.target.value)} placeholder={`Stat ${i + 1} number (e.g. 4)`} className="px-2 py-1.5 border rounded-lg text-xs" />
+                          <input value={s.label} onChange={e => update('label', e.target.value)} placeholder={`Stat ${i + 1} label`} className="sm:col-span-2 px-2 py-1.5 border rounded-lg text-xs" />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'sections' && (
               <div className="space-y-3">
                 <p className="text-xs text-gray-500">Toggle which page sections render on this niche home.</p>
@@ -361,8 +551,8 @@ export default function AdminNiches() {
                   <Toggle value={cur.show_dermatologist !== false} onChange={v => setCur({ ...cur, show_dermatologist: v })} label={`Dermatologist section (${cur.show_dermatologist !== false ? 'shown' : 'hidden'})`} testId={`vis-derm-${activeNiche}`} />
                   <Toggle value={cur.show_faq !== false} onChange={v => setCur({ ...cur, show_faq: v })} label={`FAQ section (${cur.show_faq !== false ? 'shown' : 'hidden'})`} testId={`vis-faq-${activeNiche}`} />
                 </div>
-                <div className="bg-amber-50 ring-1 ring-amber-200 rounded-xl p-3 text-xs text-amber-900">
-                  <strong>Note:</strong> Reviews / Dermatologist / FAQ sections currently only render on the Anti-Aging home. Toggling them on Skincare or Cosmetics will be applied once those modules are wired in (planned).
+                <div className="bg-emerald-50 ring-1 ring-emerald-200 rounded-xl p-3 text-xs text-emerald-900">
+                  Reviews / Dermatologist / FAQ are now available on all 3 niches. Customize their content in the dedicated tabs above (Reviews, FAQ, Dermatologist).
                 </div>
               </div>
             )}

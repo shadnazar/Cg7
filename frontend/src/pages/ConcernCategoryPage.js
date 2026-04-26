@@ -200,11 +200,6 @@ export function ProductCard({ product, compact = false }) {
         </div>
       ) : null}
 
-      {/* HEART — top right of image (always shown for visual consistency) */}
-      <button aria-label="Wishlist" data-testid={`wishlist-${product.slug}`} className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/95 backdrop-blur ring-1 ring-gray-200 flex items-center justify-center text-gray-300 hover:text-rose-500 hover:bg-white hover:ring-rose-200 transition-all shadow-sm">
-        <Heart size={14} />
-      </button>
-
       {/* IMAGE — clean white card */}
       <Link to={`/product/${product.slug}`} className="block">
         <div className="aspect-square bg-white flex items-center justify-center p-5 sm:p-6 relative overflow-hidden">

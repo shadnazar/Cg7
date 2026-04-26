@@ -53,21 +53,38 @@ function Homepage() {
   const { trackAction } = useTracking();
   const [products, setProducts] = useState([]);
   const [combos, setCombos] = useState([]);
+  const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
       axios.get(`${API}/api/products?niche=anti-aging`),
       axios.get(`${API}/api/combos`),
+      axios.get(`${API}/api/site-settings`),
     ])
-      .then(([p, c]) => { setProducts(p.data || []); setCombos(c.data || []); })
+      .then(([p, c, s]) => { setProducts(p.data || []); setCombos(c.data || []); setSettings(s.data || {}); })
       .finally(() => setLoading(false));
   }, []);
 
-  const bestsellers = useMemo(
-    () => [...products].sort((a, b) => (b.reviews_count || 0) - (a.reviews_count || 0)).slice(0, 10),
-    [products]
-  );
+  // Per-niche customization (admin-editable). Falls back to hardcoded defaults if missing.
+  const niche = (settings?.niche_settings && settings.niche_settings['anti-aging']) || {};
+  const hero = niche.hero || {};
+  const bs = niche.bestsellers || {};
+  const ctaCfg = niche.cta_section || {};
+  const accent = hero.accent || ACCENT;
+  const accentDark = hero.accent_dark || ACCENT_DARK;
+  const accentBg = hero.accent_bg || ACCENT_BG;
+
+  const sortedProducts = useMemo(() => {
+    const arr = [...products];
+    const by = bs.sort_by || 'reviews_count';
+    if (by === 'reviews_count') arr.sort((a, b) => (b.reviews_count || 0) - (a.reviews_count || 0));
+    else if (by === 'rating') arr.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    else if (by === 'price_asc') arr.sort((a, b) => (a.prepaid_price || 0) - (b.prepaid_price || 0));
+    else if (by === 'price_desc') arr.sort((a, b) => (b.prepaid_price || 0) - (a.prepaid_price || 0));
+    else arr.sort((a, b) => (a.sort_order || 99) - (b.sort_order || 99));
+    return arr.slice(0, bs.limit || 10);
+  }, [products, bs.sort_by, bs.limit]);
 
   const kit = combos.find(c => c.combo_id === 'complete-anti-aging-kit');
 
@@ -75,29 +92,29 @@ function Homepage() {
 
   return (
     <div className="bg-stone-50/40" data-testid="homepage">
-      <SearchBar accent={ACCENT} niche="anti-aging" testId="anti-aging-search-bar" />
+      <SearchBar accent={accent} niche="anti-aging" testId="anti-aging-search-bar" />
 
       <NicheHero
-        bgImage={BANNER_IMG}
-        mobileBgImage={BANNER_IMG_MOBILE}
-        eyebrow="Anti-Aging Niche"
-        eyebrowDot={ACCENT}
-        eyebrowText={ACCENT_DARK}
-        title={<>Visible firming<br/><span className="italic font-light" style={{ color: ACCENT_DARK }}>&amp; youthful glow.</span></>}
-        subtitle="Clinical-grade Retinol, Vitamin C and Peptides — formulated for Indian skin to reduce fine lines and brighten in 4 weeks."
-        cta1={{ label: 'Shop the routine', to: '/categories' }}
-        cta2={{ label: 'Free Skin Analysis', to: '/skin-analysis' }}
-        accent={ACCENT}
-        accentDark={ACCENT_DARK}
+        bgImage={hero.image_desktop || BANNER_IMG}
+        mobileBgImage={hero.image_mobile || BANNER_IMG_MOBILE}
+        eyebrow={hero.eyebrow || 'Anti-Aging Niche'}
+        eyebrowDot={accent}
+        eyebrowText={accentDark}
+        title={<>{hero.title_line1 || 'Visible firming'}<br/><span className="italic font-light" style={{ color: accentDark }}>{hero.title_line2 || '\u0026 youthful glow.'}</span></>}
+        subtitle={hero.subtitle || 'Clinical-grade Retinol, Vitamin C and Peptides — formulated for Indian skin to reduce fine lines and brighten in 4 weeks.'}
+        cta1={{ label: hero.cta1_label || 'Shop the routine', to: hero.cta1_link || '/categories' }}
+        cta2={{ label: hero.cta2_label || 'Free Skin Analysis', to: hero.cta2_link || '/skin-analysis' }}
+        accent={accent}
+        accentDark={accentDark}
         testId="anti-aging-hero"
       />
 
       <div className="pt-5 sm:pt-7">
-        <TrustStrip accent={ACCENT} accentBg={ACCENT_BG} />
+        <TrustStrip accent={accent} accentBg={accentBg} />
       </div>
 
-      {/* Complete Kit — flagship single-card offer (moved BEFORE bestsellers) */}
-      {kit && (
+      {/* Complete Kit — flagship single-card offer (admin-toggleable) */}
+      {niche.show_complete_kit !== false && kit && (
         <section className="max-w-7xl mx-auto px-3 sm:px-6 pt-6 sm:pt-10" data-testid="complete-kit-section">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
             <div className="lg:col-span-12">
@@ -107,11 +124,15 @@ function Homepage() {
                   <span className="absolute top-3 left-3 bg-amber-400 text-amber-950 font-black text-[10px] sm:text-xs px-2.5 py-1 rounded-full shadow-md tracking-wide">
                     SAVE ₹{(kit.mrp_total - kit.combo_prepaid_price)?.toLocaleString()}
                   </span>
-                  <div className="text-center text-emerald-700/70" data-testid="complete-kit-image-placeholder">
-                    <Sparkles className="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-3 text-emerald-300" />
-                    <p className="text-[11px] sm:text-xs font-bold tracking-[0.25em] uppercase">Product Image</p>
-                    <p className="text-[10px] sm:text-[11px] mt-1 text-emerald-700/50">Coming soon</p>
-                  </div>
+                  {kit.image ? (
+                    <img src={kit.image} alt={kit.name} className="absolute inset-0 w-full h-full object-cover" />
+                  ) : (
+                    <div className="text-center text-emerald-700/70" data-testid="complete-kit-image-placeholder">
+                      <Sparkles className="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-3 text-emerald-300" />
+                      <p className="text-[11px] sm:text-xs font-bold tracking-[0.25em] uppercase">Product Image</p>
+                      <p className="text-[10px] sm:text-[11px] mt-1 text-emerald-700/50">Coming soon</p>
+                    </div>
+                  )}
                 </div>
                 {/* Content */}
                 <div className="flex-1 p-5 sm:p-7 flex flex-col justify-center">
@@ -149,18 +170,19 @@ function Homepage() {
         </section>
       )}
 
-      {/* Bestsellers — same product card as Skincare/Cosmetics */}
+      {/* Bestsellers — admin-toggleable */}
+      {bs.enabled !== false && (
       <section className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-10">
         <div className="flex items-end justify-between mb-4 sm:mb-6 px-1 sm:px-0">
           <div>
-            <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.4em] uppercase mb-1 sm:mb-1.5 flex items-center gap-2" style={{ color: ACCENT }}>
-              <Flame size={11} style={{ fill: ACCENT, color: ACCENT }} /> Trending now
+            <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.4em] uppercase mb-1 sm:mb-1.5 flex items-center gap-2" style={{ color: accent }}>
+              <Flame size={11} style={{ fill: accent, color: accent }} /> {bs.eyebrow || 'Trending now'}
             </p>
             <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-gray-900 leading-tight">
-              Anti-Aging <span className="italic" style={{ color: ACCENT }}>Bestsellers</span>
+              {bs.title_prefix || 'Anti-Aging'} <span className="italic" style={{ color: accent }}>{bs.title_highlight || 'Bestsellers'}</span>
             </h2>
           </div>
-          <Link to="/shop" className="text-[11px] sm:text-xs font-bold flex items-center gap-1 hover:underline" style={{ color: ACCENT }}>
+          <Link to="/shop" className="text-[11px] sm:text-xs font-bold flex items-center gap-1 hover:underline" style={{ color: accent }}>
             View all <ArrowRight size={12} />
           </Link>
         </div>
@@ -168,36 +190,39 @@ function Homepage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5 animate-pulse">
             {[...Array(5)].map((_, i) => <div key={i} className="aspect-[3/5] bg-gradient-to-br from-stone-100 to-stone-200 rounded-3xl" />)}
           </div>
-        ) : bestsellers.length === 0 ? (
+        ) : sortedProducts.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 text-center text-sm text-gray-500 ring-1 ring-emerald-100">No bestsellers yet — check back soon.</div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
-            {bestsellers.map(p => <ProductCard key={p.slug} product={p} />)}
+            {sortedProducts.map(p => <ProductCard key={p.slug} product={p} />)}
           </div>
         )}
       </section>
+      )}
 
-      {/* Customer reviews — anti-aging only */}
-      <ReviewsSection accent={ACCENT} accentDark={ACCENT_DARK} />
+      {/* Customer reviews — anti-aging only, admin-toggleable */}
+      {niche.show_reviews !== false && <ReviewsSection accent={accent} accentDark={accentDark} />}
 
-      {/* Dermatologist section — anti-aging only */}
-      <DermatologistSection />
+      {/* Dermatologist section — admin-toggleable */}
+      {niche.show_dermatologist !== false && <DermatologistSection accent={accent} accentDark={accentDark} />}
 
-      {/* FAQ — anti-aging only */}
-      <FaqSection accent={ACCENT} accentDark={ACCENT_DARK} />
+      {/* FAQ — admin-toggleable */}
+      {niche.show_faq !== false && <FaqSection accent={accent} accentDark={accentDark} />}
 
-      {/* Routine CTA */}
-      <section className="bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 relative overflow-hidden">
+      {/* Routine CTA — admin-editable */}
+      {ctaCfg.enabled !== false && (
+      <section className="relative overflow-hidden" style={{ background: `linear-gradient(to right, ${ctaCfg.bg_from || '#047857'}, ${ctaCfg.bg_via || '#065f46'}, ${ctaCfg.bg_to || '#115e59'})` }}>
         <div className="absolute inset-0 opacity-15 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 85% 15%, white 0%, transparent 50%), radial-gradient(circle at 15% 85%, white 0%, transparent 50%)' }} />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center">
-          <p className="text-[10px] sm:text-[11px] font-black tracking-[0.4em] text-emerald-200 uppercase mb-2">Build your routine</p>
-          <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-white leading-tight mb-2">Not sure where to start?</h2>
-          <p className="text-xs sm:text-sm text-emerald-100 max-w-xl mx-auto mb-4 sm:mb-5">Tell us your skin type — we'll build a personalized AM &amp; PM ritual in 2 seconds.</p>
-          <Link to="/routine" className="inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-900 px-5 py-2.5 rounded-full font-black text-xs sm:text-sm shadow-2xl hover:-translate-y-0.5 transition-all">
-            <Sparkles size={13} className="text-emerald-700" /> Start Routine Builder <ChevronRight size={13} />
+          <p className="text-[10px] sm:text-[11px] font-black tracking-[0.4em] text-emerald-200 uppercase mb-2">{ctaCfg.eyebrow || 'Build your routine'}</p>
+          <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-white leading-tight mb-2">{ctaCfg.title || 'Not sure where to start?'}</h2>
+          <p className="text-xs sm:text-sm text-emerald-100 max-w-xl mx-auto mb-4 sm:mb-5">{ctaCfg.subtitle || "Tell us your skin type — we'll build a personalized AM & PM ritual in 2 seconds."}</p>
+          <Link to={ctaCfg.button_link || '/routine'} className="inline-flex items-center gap-2 bg-white hover:bg-emerald-50 text-emerald-900 px-5 py-2.5 rounded-full font-black text-xs sm:text-sm shadow-2xl hover:-translate-y-0.5 transition-all">
+            <Sparkles size={13} className="text-emerald-700" /> {ctaCfg.button_label || 'Start Routine Builder'} <ChevronRight size={13} />
           </Link>
         </div>
       </section>
+      )}
     </div>
   );
 }

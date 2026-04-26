@@ -64,6 +64,9 @@ class ProductUpdate(BaseModel):
     is_to_be_launched: Optional[bool] = None
     launch_date: Optional[str] = None  # ISO date string
     preorder_enabled: Optional[bool] = None
+    # Inventory
+    stock_qty: Optional[int] = None
+    low_stock_threshold: Optional[int] = None
 
 class ProductCreate(BaseModel):
     slug: str
@@ -92,6 +95,9 @@ class ProductCreate(BaseModel):
     is_to_be_launched: bool = False
     launch_date: Optional[str] = None
     preorder_enabled: bool = False
+    # Inventory
+    stock_qty: int = 100
+    low_stock_threshold: int = 10
 
 
 @router.get("/products")
@@ -215,6 +221,34 @@ async def increment_preorder_count(slug: str):
         raise HTTPException(status_code=400, detail="Product is not in preorder state")
     await db.products.update_one({"slug": slug}, {"$inc": {"preorder_count": 1}})
     return {"success": True}
+
+
+class ProductReorderItem(BaseModel):
+    slug: str
+    sort_order: int
+
+
+class ProductReorderRequest(BaseModel):
+    items: List[ProductReorderItem]
+
+
+@router.post("/admin/products/reorder")
+async def bulk_reorder_products(
+    data: ProductReorderRequest,
+    x_admin_token: str = Header(None, alias="X-Admin-Token")
+):
+    """Admin: Bulk update sort_order on multiple products in a single request."""
+    verify_auth(x_admin_token=x_admin_token)
+    now = datetime.now(timezone.utc).isoformat()
+    updated = 0
+    for it in data.items:
+        result = await db.products.update_one(
+            {"slug": it.slug},
+            {"$set": {"sort_order": int(it.sort_order), "updated_at": now}}
+        )
+        if result.matched_count:
+            updated += 1
+    return {"success": True, "updated": updated}
 
 
 
@@ -596,6 +630,10 @@ class SiteSettingsUpdate(BaseModel):
     # Multi-banner hero carousel
     banner_carousel: Optional[List[Dict]] = None  # [{id, image, title, subtitle, cta_text, cta_link, sort_order}, ...]
     carousel_autoplay_ms: Optional[int] = None  # default 2000
+    # Per-niche home page customization
+    # Shape: { "anti-aging": {hero: {...}, bestsellers: {...}, cta_section: {...}, banner_carousel: [...], ...},
+    #          "skincare": {...}, "cosmetics": {...} }
+    niche_settings: Optional[Dict[str, Dict]] = None
 
 
 @router.get("/site-settings")

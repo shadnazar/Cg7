@@ -45,6 +45,7 @@ class ConcernUpsert(BaseModel):
     description: str = ""
     sort_order: int = 99
     is_active: bool = True
+    niche: str = "skincare"  # 'anti-aging' | 'skincare' | 'cosmetics'
 
 
 @router.get("/concerns")
@@ -125,7 +126,8 @@ class CategoryUpsert(BaseModel):
     image: str = ""
     sort_order: int = 99
     is_active: bool = True
-    group: str = "skincare"  # 'skincare' or 'cosmetics'
+    group: str = "skincare"  # 'skincare' or 'cosmetics' (legacy)
+    niche: str = "skincare"  # 'anti-aging' | 'skincare' | 'cosmetics'
 
 
 @router.get("/categories")

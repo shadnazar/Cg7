@@ -9,108 +9,146 @@ import CircularCategoryStrip from '../components/CircularCategoryStrip';
 import { ProductCard } from './ConcernCategoryPage';
 
 const API = process.env.REACT_APP_BACKEND_URL;
-const ACCENT = '#0e7490';
-const ACCENT_DARK = '#155e75';
-const ACCENT_BG = '#cffafe';
-
-const BANNER_IMG = 'https://customer-assets.emergentagent.com/job_cg3-render/artifacts/v5vv0e5r_546BA64A-4E90-4675-B7DB-3D2EFDB10675.png';
-/* Mobile-only tighter crop (clean wide skincare shot) */
-const BANNER_IMG_MOBILE = 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80';
+const FALLBACK = {
+  hero: {
+    image_desktop: 'https://customer-assets.emergentagent.com/job_cg3-render/artifacts/v5vv0e5r_546BA64A-4E90-4675-B7DB-3D2EFDB10675.png',
+    image_mobile: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=80',
+    eyebrow: 'Skincare Niche',
+    title_line1: 'Skincare for every',
+    title_line2: 'skin type & concern.',
+    subtitle: "From acne to dullness, dryness to dark spots — pick your concern and we'll show you the routine.",
+    cta1_label: 'Pick your concern', cta1_link: '/categories',
+    cta2_label: 'Free Skin Analysis', cta2_link: '/skin-analysis',
+    accent: '#0e7490', accent_dark: '#155e75', accent_bg: '#cffafe',
+  },
+  bestsellers: { enabled: true, eyebrow: 'Trending now', title_prefix: 'Skincare', title_highlight: 'Bestsellers', limit: 10, sort_by: 'reviews_count' },
+  cta_section: { enabled: true, eyebrow: 'Build your routine', title: 'Not sure where to start?', subtitle: "Take the 2-minute Skin Analysis and we'll build a personalized routine.", button_label: 'Start Routine Builder', button_link: '/routine', bg_from: '#0e7490', bg_via: '#155e75', bg_to: '#115e59' },
+  show_concern_strip: true,
+  concern_strip_title: 'Shop by Concern',
+  concern_strip_subtitle: 'Pick your skin problem',
+};
 
 export default function SkincareHome() {
   const [products, setProducts] = useState([]);
   const [concerns, setConcerns] = useState([]);
+  const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
       axios.get(`${API}/api/products?niche=skincare`),
       axios.get(`${API}/api/concerns`),
+      axios.get(`${API}/api/site-settings`),
     ])
-      .then(([p, c]) => { setProducts(p.data || []); setConcerns(c.data || []); })
+      .then(([p, c, s]) => { setProducts(p.data || []); setConcerns(c.data || []); setSettings(s.data || {}); })
       .finally(() => setLoading(false));
   }, []);
 
-  const bestsellers = useMemo(
-    () => [...products].sort((a, b) => (b.reviews_count || 0) - (a.reviews_count || 0)).slice(0, 10),
-    [products]
+  const niche = (settings?.niche_settings && settings.niche_settings['skincare']) || FALLBACK;
+  const hero = niche.hero || FALLBACK.hero;
+  const bs = niche.bestsellers || FALLBACK.bestsellers;
+  const ctaCfg = niche.cta_section || FALLBACK.cta_section;
+  const accent = hero.accent || FALLBACK.hero.accent;
+  const accentDark = hero.accent_dark || FALLBACK.hero.accent_dark;
+  const accentBg = hero.accent_bg || FALLBACK.hero.accent_bg;
+
+  const sortedProducts = useMemo(() => {
+    const arr = [...products];
+    const by = bs.sort_by || 'reviews_count';
+    if (by === 'reviews_count') arr.sort((a, b) => (b.reviews_count || 0) - (a.reviews_count || 0));
+    else if (by === 'rating') arr.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    else if (by === 'price_asc') arr.sort((a, b) => (a.prepaid_price || 0) - (b.prepaid_price || 0));
+    else if (by === 'price_desc') arr.sort((a, b) => (b.prepaid_price || 0) - (a.prepaid_price || 0));
+    else arr.sort((a, b) => (a.sort_order || 99) - (b.sort_order || 99));
+    return arr.slice(0, bs.limit || 10);
+  }, [products, bs.sort_by, bs.limit]);
+
+  // Filter concerns to skincare niche only
+  const skincareConcerns = useMemo(
+    () => concerns.filter(c => !c.niche || c.niche === 'skincare'),
+    [concerns]
   );
 
   return (
     <div className="bg-stone-50/40" data-testid="skincare-home">
-      <SearchBar accent={ACCENT} niche="skincare" testId="skincare-search-bar" />
+      <SearchBar accent={accent} niche="skincare" testId="skincare-search-bar" />
 
-      {/* Circular concern strip — below search per IMG_1668 reference */}
-      <section className="bg-white border-b border-stone-100">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
-          <CircularCategoryStrip
-            items={concerns}
-            routePrefix="/concern"
-            title={<>Shop by <span className="italic text-cyan-700">Concern</span></>}
-            subtitle="Pick your skin problem"
-            accent={ACCENT}
-            testIdPrefix="skincare-concern"
-          />
-        </div>
-      </section>
+      {niche.show_concern_strip !== false && (
+        <section className="bg-white border-b border-stone-100">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+            <CircularCategoryStrip
+              items={skincareConcerns}
+              routePrefix="/concern"
+              title={<>{(niche.concern_strip_title || 'Shop by Concern').split(' ').slice(0, -1).join(' ')} <span className="italic" style={{ color: accent }}>{(niche.concern_strip_title || 'Shop by Concern').split(' ').slice(-1)[0]}</span></>}
+              subtitle={niche.concern_strip_subtitle || 'Pick your skin problem'}
+              accent={accent}
+              testIdPrefix="skincare-concern"
+            />
+          </div>
+        </section>
+      )}
 
       <NicheHero
-        bgImage={BANNER_IMG}
-        mobileBgImage={BANNER_IMG_MOBILE}
-        eyebrow="Skincare Niche"
-        eyebrowDot={ACCENT}
-        eyebrowText={ACCENT_DARK}
-        title={<>Skincare for every<br/><span className="italic font-light" style={{ color: ACCENT_DARK }}>skin type &amp; concern.</span></>}
-        subtitle="From acne to dullness, dryness to dark spots — pick your concern and we'll show you the routine."
-        cta1={{ label: 'Pick your concern', to: '/categories' }}
-        cta2={{ label: 'Free Skin Analysis', to: '/skin-analysis' }}
-        accent={ACCENT}
-        accentDark={ACCENT_DARK}
+        bgImage={hero.image_desktop}
+        mobileBgImage={hero.image_mobile}
+        eyebrow={hero.eyebrow}
+        eyebrowDot={accent}
+        eyebrowText={accentDark}
+        title={<>{hero.title_line1}<br /><span className="italic font-light" style={{ color: accentDark }}>{hero.title_line2}</span></>}
+        subtitle={hero.subtitle}
+        cta1={{ label: hero.cta1_label, to: hero.cta1_link }}
+        cta2={{ label: hero.cta2_label, to: hero.cta2_link }}
+        accent={accent}
+        accentDark={accentDark}
         testId="skincare-hero"
       />
 
       <div className="pt-4 sm:pt-7">
-        <TrustStrip accent={ACCENT} accentBg={ACCENT_BG} />
+        <TrustStrip accent={accent} accentBg={accentBg} />
       </div>
 
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 py-8 sm:py-12">
-        <div className="flex items-end justify-between mb-4 sm:mb-6 px-1 sm:px-0">
-          <div>
-            <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.4em] text-cyan-700 uppercase mb-1 sm:mb-1.5 flex items-center gap-2">
-              <Flame size={11} className="fill-cyan-700" /> Trending now
-            </p>
-            <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-gray-900 leading-tight">
-              Skincare <span className="italic text-cyan-700">Bestsellers</span>
-            </h2>
+      {bs.enabled !== false && (
+        <section className="max-w-7xl mx-auto px-3 sm:px-6 py-8 sm:py-12">
+          <div className="flex items-end justify-between mb-4 sm:mb-6 px-1 sm:px-0">
+            <div>
+              <p className="text-[10px] sm:text-[11px] font-bold tracking-[0.4em] uppercase mb-1 sm:mb-1.5 flex items-center gap-2" style={{ color: accent }}>
+                <Flame size={11} style={{ fill: accent, color: accent }} /> {bs.eyebrow || 'Trending now'}
+              </p>
+              <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-gray-900 leading-tight">
+                {bs.title_prefix} <span className="italic" style={{ color: accent }}>{bs.title_highlight}</span>
+              </h2>
+            </div>
+            <Link to="/shop" className="text-[11px] sm:text-xs font-bold hover:underline flex items-center gap-1" style={{ color: accent }}>
+              View all <ArrowRight size={12} />
+            </Link>
           </div>
-          <Link to="/shop" className="text-[11px] sm:text-xs font-bold text-cyan-700 hover:underline flex items-center gap-1">
-            View all <ArrowRight size={12} />
-          </Link>
-        </div>
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5 animate-pulse">
-            {[...Array(5)].map((_, i) => <div key={i} className="aspect-[3/5] bg-gradient-to-br from-stone-100 to-stone-200 rounded-3xl" />)}
-          </div>
-        ) : bestsellers.length === 0 ? (
-          <div className="bg-white rounded-2xl p-8 text-center text-sm text-gray-500 ring-1 ring-cyan-100">No bestsellers yet — check back soon.</div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
-            {bestsellers.map(p => <ProductCard key={p.slug} product={p} />)}
-          </div>
-        )}
-      </section>
+          {loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5 animate-pulse">
+              {[...Array(5)].map((_, i) => <div key={i} className="aspect-[3/5] bg-gradient-to-br from-stone-100 to-stone-200 rounded-3xl" />)}
+            </div>
+          ) : sortedProducts.length === 0 ? (
+            <div className="bg-white rounded-2xl p-8 text-center text-sm text-gray-500 ring-1 ring-cyan-100">No bestsellers yet — check back soon.</div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
+              {sortedProducts.map(p => <ProductCard key={p.slug} product={p} />)}
+            </div>
+          )}
+        </section>
+      )}
 
-      <section className="bg-gradient-to-r from-cyan-700 via-cyan-800 to-teal-800 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-15 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 85% 15%, white 0%, transparent 50%), radial-gradient(circle at 15% 85%, white 0%, transparent 50%)' }} />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center">
-          <p className="text-[10px] sm:text-[11px] font-black tracking-[0.4em] text-cyan-200 uppercase mb-2">Build your routine</p>
-          <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-white leading-tight mb-2">Not sure where to start?</h2>
-          <p className="text-xs sm:text-sm text-cyan-100 max-w-xl mx-auto mb-4 sm:mb-5">Take the 2-minute Skin Analysis and we'll build a personalized routine.</p>
-          <Link to="/routine" className="inline-flex items-center gap-2 bg-white hover:bg-cyan-50 text-cyan-900 px-5 py-2.5 rounded-full font-black text-xs sm:text-sm shadow-2xl hover:-translate-y-0.5 transition-all">
-            <Sparkles size={13} className="text-cyan-700" /> Start Routine Builder <ChevronRight size={13} />
-          </Link>
-        </div>
-      </section>
+      {ctaCfg.enabled !== false && (
+        <section className="relative overflow-hidden" style={{ background: `linear-gradient(to right, ${ctaCfg.bg_from || '#0e7490'}, ${ctaCfg.bg_via || '#155e75'}, ${ctaCfg.bg_to || '#115e59'})` }}>
+          <div className="absolute inset-0 opacity-15 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 85% 15%, white 0%, transparent 50%), radial-gradient(circle at 15% 85%, white 0%, transparent 50%)' }} />
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center">
+            <p className="text-[10px] sm:text-[11px] font-black tracking-[0.4em] uppercase text-white/70 mb-2">{ctaCfg.eyebrow}</p>
+            <h2 className="font-heading text-lg sm:text-2xl lg:text-3xl font-black text-white leading-tight mb-2">{ctaCfg.title}</h2>
+            <p className="text-xs sm:text-sm text-white/80 max-w-xl mx-auto mb-4 sm:mb-5">{ctaCfg.subtitle}</p>
+            <Link to={ctaCfg.button_link || '/routine'} className="inline-flex items-center gap-2 bg-white hover:bg-cyan-50 px-5 py-2.5 rounded-full font-black text-xs sm:text-sm shadow-2xl hover:-translate-y-0.5 transition-all" style={{ color: accentDark }}>
+              <Sparkles size={13} style={{ color: accent }} /> {ctaCfg.button_label} <ChevronRight size={13} />
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

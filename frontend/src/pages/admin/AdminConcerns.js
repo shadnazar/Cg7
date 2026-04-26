@@ -9,11 +9,11 @@ const API = process.env.REACT_APP_BACKEND_URL;
 const EMPTY_CONCERN = {
   slug: '', name: '', tagline: '', icon: '✨', image: '',
   accent_from: '#dcfce7', accent_to: '#bbf7d0', accent_text: '#14532d',
-  description: '', sort_order: 99, is_active: true,
+  description: '', sort_order: 99, is_active: true, niche: 'skincare',
 };
 const EMPTY_CATEGORY = {
   slug: '', name: '', tagline: '', icon: '🧴', image: '',
-  sort_order: 99, is_active: true, group: 'skincare',
+  sort_order: 99, is_active: true, group: 'skincare', niche: 'skincare',
 };
 
 export default function AdminConcerns() {
@@ -212,13 +212,41 @@ export default function AdminConcerns() {
               <Field label="Icon (emoji)">
                 <input value={editing.data.icon} onChange={e => setEditing({ ...editing, data: { ...editing.data, icon: e.target.value } })} placeholder="✨" data-testid="field-icon" />
               </Field>
-              <Field label="Image URL">
+              <Field label="Image (URL or upload)">
                 <input value={editing.data.image} onChange={e => setEditing({ ...editing, data: { ...editing.data, image: e.target.value } })} placeholder="https://..." data-testid="field-image" />
+                <div className="mt-1.5 flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="text-xs"
+                    data-testid="field-image-upload"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const fd = new FormData();
+                      fd.append('file', file);
+                      try {
+                        const r = await axios.post(`${API}/api/admin/upload-image`, fd, {
+                          headers: { ...auth.headers, 'Content-Type': 'multipart/form-data' },
+                        });
+                        setEditing(s => ({ ...s, data: { ...s.data, image: r.data.url } }));
+                      } catch (err) { alert(err?.response?.data?.detail || 'Upload failed'); }
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
                 {editing.data.image && (
                   <div className="mt-2 aspect-[16/9] bg-gray-100 rounded-lg overflow-hidden">
                     <img src={editing.data.image} alt="" className="w-full h-full object-cover" onError={e => { e.currentTarget.style.display = 'none'; }} />
                   </div>
                 )}
+              </Field>
+              <Field label="Niche (which niche home page this appears on)">
+                <select value={editing.data.niche || (editing.type === 'category' ? (editing.data.group === 'cosmetics' ? 'cosmetics' : 'skincare') : 'skincare')} onChange={e => setEditing({ ...editing, data: { ...editing.data, niche: e.target.value } })} data-testid="field-niche">
+                  <option value="anti-aging">✨ Anti-Aging</option>
+                  <option value="skincare">💧 Skincare</option>
+                  <option value="cosmetics">💄 Cosmetics</option>
+                </select>
               </Field>
               {editing.type === 'concern' && (
                 <>

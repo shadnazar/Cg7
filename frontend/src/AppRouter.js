@@ -52,6 +52,7 @@ const AdminEmployees = lazy(() => import('./pages/admin/AdminEmployees'));
 const AdminCustomers = lazy(() => import('./pages/admin/AdminCustomers'));
 const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
 const AdminConcerns = lazy(() => import('./pages/admin/AdminConcerns'));
+const AdminNiches = lazy(() => import('./pages/admin/AdminNiches'));
 const AdminRetention = lazy(() => import('./pages/admin/AdminRetention'));
 
 // Employee Pages
@@ -123,6 +124,7 @@ function App() {
         <Route path="/admin/customers" element={<AdminLayout><AdminCustomers /></AdminLayout>} />
         <Route path="/admin/products" element={<AdminLayout><AdminProducts /></AdminLayout>} />
         <Route path="/admin/concerns" element={<AdminLayout><AdminConcerns /></AdminLayout>} />
+        <Route path="/admin/niches" element={<AdminLayout><AdminNiches /></AdminLayout>} />
         <Route path="/admin/retention" element={<AdminLayout><AdminRetention /></AdminLayout>} />
         
         {/* Employee Routes */}

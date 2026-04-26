@@ -115,6 +115,10 @@ function AdminProducts() {
   const [editSettings, setEditSettings] = useState(null);
   const [concerns, setConcerns] = useState([]);
   const [categories, setCategories] = useState([]);
+  // Filters
+  const [filterNiche, setFilterNiche] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all'); // all | active | inactive | tbl | live | low_stock
+  const [searchTerm, setSearchTerm] = useState('');
   const adminToken = sessionStorage.getItem('adminToken');
 
   const headers = { 'X-Admin-Token': adminToken };
@@ -147,10 +151,46 @@ function AdminProducts() {
 
   const updateProduct = async (slug, data) => {
     try {
+      if (data && data.__isNew) {
+        // CREATE flow
+        const payload = { ...data };
+        delete payload.__isNew;
+        // Auto-derive slug if empty
+        if (!payload.slug) {
+          payload.slug = (payload.name || `product-${Date.now()}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        }
+        if (!payload.short_name) payload.short_name = payload.name;
+        await axios.post(`${API}/admin/products`, payload, { headers });
+        fetchAll();
+        setEditProduct(null);
+        return;
+      }
       await axios.put(`${API}/admin/products/${slug}`, data, { headers });
       fetchAll();
       setEditProduct(null);
     } catch (err) { alert(err.response?.data?.detail || 'Update failed'); }
+  };
+
+  const moveProductInList = async (slug, dir) => {
+    // dir: -1 (up) or +1 (down) — bulk reorder current full list
+    const idx = products.findIndex(p => p.slug === slug);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= products.length) return;
+    const reordered = [...products];
+    [reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
+    const items = reordered.map((p, i) => ({ slug: p.slug, sort_order: i + 1 }));
+    try {
+      await axios.post(`${API}/admin/products/reorder`, { items }, { headers });
+      fetchAll();
+    } catch (err) { alert(err.response?.data?.detail || 'Reorder failed'); }
+  };
+
+  const deleteProduct = async (slug) => {
+    if (!window.confirm(`Delete product "${slug}"?`)) return;
+    try {
+      await axios.delete(`${API}/admin/products/${slug}`, { headers });
+      fetchAll();
+    } catch (err) { alert(err.response?.data?.detail || 'Delete failed'); }
   };
 
   const toggleProductActive = async (slug, isActive) => {
@@ -252,13 +292,112 @@ function AdminProducts() {
       {/* Products Tab */}
       {activeTab === 'products' && (
         <div className="space-y-4">
-          {products.map(product => (
+          {/* New product editor (only when __isNew) */}
+          {editProduct?.__isNew && (
+            <div className="bg-white rounded-2xl border-2 border-green-300 p-4" data-testid="new-product-editor">
+              <h3 className="font-black text-gray-900 mb-3 flex items-center gap-2"><Plus size={16} className="text-green-600" /> Create New Product</h3>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2"><label className="text-xs font-semibold text-gray-500">Slug (URL-safe — auto from name if empty)</label><input value={editProduct.slug} onChange={e => setEditProduct({...editProduct, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')})} className="w-full px-3 py-2 border rounded-lg text-sm font-mono" placeholder="my-new-product" data-testid="new-slug" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">Product Name</label><input value={editProduct.name} onChange={e => setEditProduct({...editProduct, name: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" data-testid="new-name" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">Short Name</label><input value={editProduct.short_name} onChange={e => setEditProduct({...editProduct, short_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">Niche</label>
+                    <select value={editProduct.niche || 'anti-aging'} onChange={e => setEditProduct({...editProduct, niche: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm bg-white" data-testid="new-niche">
+                      <option value="anti-aging">✨ Anti-Aging</option>
+                      <option value="skincare">💧 Skincare</option>
+                      <option value="cosmetics">💄 Cosmetics</option>
+                    </select>
+                  </div>
+                  <div><label className="text-xs font-semibold text-gray-500">Category</label>
+                    <select value={editProduct.category || ''} onChange={e => setEditProduct({...editProduct, category: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                      <option value="">— None —</option>
+                      {categories.map(c => <option key={c.slug} value={c.slug}>{c.icon} {c.name}</option>)}
+                    </select>
+                  </div>
+                  <div><label className="text-xs font-semibold text-gray-500">MRP (₹)</label><input type="number" value={editProduct.mrp} onChange={e => setEditProduct({...editProduct, mrp: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">Prepaid Price (₹)</label><input type="number" value={editProduct.prepaid_price} onChange={e => setEditProduct({...editProduct, prepaid_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">COD Price (₹)</label><input type="number" value={editProduct.cod_price} onChange={e => setEditProduct({...editProduct, cod_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">Stock Qty</label><input type="number" value={editProduct.stock_qty} onChange={e => setEditProduct({...editProduct, stock_qty: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                </div>
+                <ImageManager images={editProduct.images || []} onChange={(imgs) => setEditProduct({...editProduct, images: imgs})} label="Product Images" headers={headers} />
+                <div className="flex gap-2">
+                  <button onClick={() => updateProduct(editProduct.slug, editProduct)} className="flex items-center gap-1 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold" data-testid="save-new-product"><Save size={14} /> Create Product</button>
+                  <button onClick={() => setEditProduct(null)} className="flex items-center gap-1 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm"><X size={14} /> Cancel</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Filters bar */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center gap-2" data-testid="products-filter-bar">
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              placeholder="Search by name or slug…"
+              className="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[180px]"
+              data-testid="products-search"
+            />
+            <div className="flex gap-1">
+              {[{k:'all',l:'All'},{k:'anti-aging',l:'✨ Anti-Aging'},{k:'skincare',l:'💧 Skincare'},{k:'cosmetics',l:'💄 Cosmetics'}].map(o => (
+                <button key={o.k} onClick={() => setFilterNiche(o.k)} className={`px-3 py-1.5 rounded-full text-xs font-bold ${filterNiche === o.k ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`} data-testid={`filter-niche-${o.k}`}>{o.l}</button>
+              ))}
+            </div>
+            <div className="flex gap-1">
+              {[{k:'all',l:'All status'},{k:'active',l:'Active'},{k:'inactive',l:'Inactive'},{k:'tbl',l:'TBL'},{k:'live',l:'Live'},{k:'low_stock',l:'Low stock'}].map(o => (
+                <button key={o.k} onClick={() => setFilterStatus(o.k)} className={`px-3 py-1.5 rounded-full text-xs font-bold ${filterStatus === o.k ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`} data-testid={`filter-status-${o.k}`}>{o.l}</button>
+              ))}
+            </div>
+            <button
+              onClick={() => {
+                const fresh = {
+                  slug: '', name: 'New Product', short_name: '', tagline: '', description: '',
+                  niche: filterNiche === 'all' ? 'anti-aging' : filterNiche,
+                  category: '', concerns: [],
+                  mrp: 0, prepaid_price: 0, cod_price: 0, cod_advance: 29, discount_percent: 0,
+                  badge: '', images: [], is_active: true, sort_order: 99,
+                  stock_qty: 100, low_stock_threshold: 10,
+                  is_to_be_launched: false, launch_date: null, preorder_enabled: false,
+                  __isNew: true,
+                };
+                setEditProduct(fresh);
+              }}
+              className="ml-auto px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+              data-testid="add-product-btn"
+            >
+              <Plus size={14} /> Add Product
+            </button>
+          </div>
+          {(() => {
+            const filtered = products
+              .filter(p => filterNiche === 'all' || p.niche === filterNiche)
+              .filter(p => {
+                if (filterStatus === 'all') return true;
+                if (filterStatus === 'active') return p.is_active;
+                if (filterStatus === 'inactive') return !p.is_active;
+                if (filterStatus === 'tbl') return p.is_to_be_launched;
+                if (filterStatus === 'live') return !p.is_to_be_launched;
+                if (filterStatus === 'low_stock') return (p.stock_qty ?? 100) <= (p.low_stock_threshold ?? 10);
+                return true;
+              })
+              .filter(p => {
+                if (!searchTerm.trim()) return true;
+                const q = searchTerm.toLowerCase();
+                return (p.name || '').toLowerCase().includes(q) || (p.slug || '').toLowerCase().includes(q);
+              });
+            if (filtered.length === 0) {
+              return <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-center text-sm text-amber-800">No products match the current filters.</div>;
+            }
+            return filtered.map(product => (
             <div key={product.slug} className={`bg-white rounded-2xl border ${product.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'} p-4`} data-testid={`admin-product-${product.slug}`}>
               {editProduct?.slug === product.slug ? (
                 /* Edit Mode */
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div><label className="text-xs font-semibold text-gray-500">Product Name</label><input value={editProduct.name} onChange={e => setEditProduct({...editProduct, name: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                    {editProduct.__isNew && (
+                      <div className="sm:col-span-2"><label className="text-xs font-semibold text-gray-500">Slug (URL-safe — auto from name if empty)</label><input value={editProduct.slug} onChange={e => setEditProduct({...editProduct, slug: e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')})} className="w-full px-3 py-2 border rounded-lg text-sm font-mono" placeholder="anti-aging-cream" data-testid="new-product-slug" /></div>
+                    )}
+                    <div><label className="text-xs font-semibold text-gray-500">Product Name</label><input value={editProduct.name} onChange={e => setEditProduct({...editProduct, name: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" data-testid="edit-product-name" /></div>
                     <div><label className="text-xs font-semibold text-gray-500">Short Name</label><input value={editProduct.short_name} onChange={e => setEditProduct({...editProduct, short_name: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
                     <div><label className="text-xs font-semibold text-gray-500">MRP (₹)</label><input type="number" value={editProduct.mrp} onChange={e => setEditProduct({...editProduct, mrp: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
                     <div><label className="text-xs font-semibold text-gray-500">Prepaid Price (₹)</label><input type="number" value={editProduct.prepaid_price} onChange={e => setEditProduct({...editProduct, prepaid_price: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
@@ -266,6 +405,9 @@ function AdminProducts() {
                     <div><label className="text-xs font-semibold text-gray-500">COD Advance (₹)</label><input type="number" value={editProduct.cod_advance} onChange={e => setEditProduct({...editProduct, cod_advance: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
                     <div><label className="text-xs font-semibold text-gray-500">Discount %</label><input type="number" value={editProduct.discount_percent} onChange={e => setEditProduct({...editProduct, discount_percent: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
                     <div><label className="text-xs font-semibold text-gray-500">Badge</label><input value={editProduct.badge || ''} onChange={e => setEditProduct({...editProduct, badge: e.target.value})} placeholder="Bestseller, New Launch..." className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                    <div><label className="text-xs font-semibold text-gray-500">Stock Qty</label><input type="number" value={editProduct.stock_qty ?? 100} onChange={e => setEditProduct({...editProduct, stock_qty: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" data-testid="edit-stock-qty" /></div>
+                    <div><label className="text-xs font-semibold text-gray-500">Low-stock threshold</label><input type="number" value={editProduct.low_stock_threshold ?? 10} onChange={e => setEditProduct({...editProduct, low_stock_threshold: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
+                    <div><label className="text-xs font-semibold text-gray-500">Sort order (manual)</label><input type="number" value={editProduct.sort_order ?? 99} onChange={e => setEditProduct({...editProduct, sort_order: Number(e.target.value)})} className="w-full px-3 py-2 border rounded-lg text-sm" data-testid="edit-sort-order" /></div>
                   </div>
                   <div><label className="text-xs font-semibold text-gray-500">Tagline</label><input value={editProduct.tagline || ''} onChange={e => setEditProduct({...editProduct, tagline: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" /></div>
                   <div><label className="text-xs font-semibold text-gray-500">Description</label><textarea value={editProduct.description || ''} onChange={e => setEditProduct({...editProduct, description: e.target.value})} className="w-full px-3 py-2 border rounded-lg text-sm" rows={3} /></div>
@@ -403,15 +545,24 @@ function AdminProducts() {
                       {product.badge && <span className="text-xs px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full font-medium">{product.badge}</span>}
                       {!product.is_active && <span className="text-xs px-2 py-0.5 bg-red-100 text-red-700 rounded-full">Inactive</span>}
                     </div>
-                    <p className="text-xs text-gray-500 mt-0.5">{product.key_ingredients} | {product.size}</p>
-                    <div className="flex items-center gap-3 mt-1 text-sm">
+                    <p className="text-xs text-gray-500 mt-0.5">{product.key_ingredients} | {product.size} <span className="ml-1.5 text-gray-400">· niche:</span> <span className="font-bold text-gray-700">{product.niche || '—'}</span> {product.category && <><span className="text-gray-400">· cat:</span> <span className="font-bold text-gray-700">{product.category}</span></>}</p>
+                    <div className="flex items-center gap-3 mt-1 text-sm flex-wrap">
                       <span className="font-bold text-gray-900">Prepaid: ₹{product.prepaid_price}</span>
                       <span className="text-gray-500">COD: ₹{product.cod_price}</span>
                       <span className="text-gray-400 line-through">MRP: ₹{product.mrp}</span>
                       <span className="text-green-600 text-xs font-bold">{product.discount_percent}% OFF</span>
+                      {(() => {
+                        const sq = product.stock_qty ?? 100;
+                        const lt = product.low_stock_threshold ?? 10;
+                        const cls = sq <= 0 ? 'bg-red-100 text-red-700' : sq <= lt ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700';
+                        const lbl = sq <= 0 ? 'Out of stock' : sq <= lt ? `Low: ${sq}` : `Stock: ${sq}`;
+                        return <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cls}`} data-testid={`stock-indicator-${product.slug}`}>{lbl}</span>;
+                      })()}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button onClick={() => moveProductInList(product.slug, -1)} className="p-1.5 hover:bg-gray-100 rounded-lg" title="Move up" data-testid={`move-up-${product.slug}`}><ArrowUp size={14} className="text-gray-500" /></button>
+                    <button onClick={() => moveProductInList(product.slug, 1)} className="p-1.5 hover:bg-gray-100 rounded-lg" title="Move down" data-testid={`move-down-${product.slug}`}><ArrowDown size={14} className="text-gray-500" /></button>
                     <button
                       onClick={() => toggleTbl(product.slug, product.is_to_be_launched)}
                       className={`p-2 rounded-lg ${product.is_to_be_launched ? 'bg-green-50 hover:bg-green-100 text-green-700' : 'bg-purple-50 hover:bg-purple-100 text-purple-700'}`}
@@ -420,15 +571,17 @@ function AdminProducts() {
                     >
                       {product.is_to_be_launched ? <Rocket size={16} /> : <Clock size={16} />}
                     </button>
-                    <button onClick={() => setEditProduct({...product})} className="p-2 hover:bg-gray-100 rounded-lg" title="Edit"><Edit size={16} className="text-gray-500" /></button>
+                    <button onClick={() => setEditProduct({...product})} className="p-2 hover:bg-gray-100 rounded-lg" title="Edit" data-testid={`edit-${product.slug}`}><Edit size={16} className="text-gray-500" /></button>
                     <button onClick={() => toggleProductActive(product.slug, product.is_active)} className="p-2 hover:bg-gray-100 rounded-lg" title={product.is_active ? 'Deactivate' : 'Activate'}>
                       {product.is_active ? <Eye size={16} className="text-green-500" /> : <EyeOff size={16} className="text-red-500" />}
                     </button>
+                    <button onClick={() => deleteProduct(product.slug)} className="p-2 hover:bg-red-50 rounded-lg" title="Delete" data-testid={`delete-${product.slug}`}><Trash2 size={16} className="text-red-500" /></button>
                   </div>
                 </div>
               )}
             </div>
-          ))}
+            ));
+          })()}
         </div>
       )}
 

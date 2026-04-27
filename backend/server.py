@@ -415,14 +415,28 @@ async def create_order(order_input: OrderCreate):
     
     await db.orders.insert_one(doc)
 
-    # Decrement stock_qty on live (non-TBL) products
+    # Decrement stock_qty atomically on live (non-TBL) products — guard against overselling
     for slug, qty in stock_changes:
-        prod = await db.products.find_one({"slug": slug}, {"_id": 0, "is_to_be_launched": 1})
-        if prod and not prod.get("is_to_be_launched"):
-            await db.products.update_one(
-                {"slug": slug},
-                {"$inc": {"stock_qty": -qty}, "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
-            )
+        prod = await db.products.find_one({"slug": slug}, {"_id": 0, "is_to_be_launched": 1, "name": 1})
+        if not prod or prod.get("is_to_be_launched"):
+            continue
+        # Atomic conditional decrement: only succeeds if stock_qty >= qty
+        result = await db.products.update_one(
+            {"slug": slug, "stock_qty": {"$gte": qty}},
+            {"$inc": {"stock_qty": -qty}, "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        if result.matched_count == 0:
+            # Race lost — stock was depleted between validation and decrement.
+            # Roll back any prior decrements in this order to prevent partial fulfillment.
+            for prev_slug, prev_qty in stock_changes:
+                if prev_slug == slug:
+                    break
+                await db.products.update_one(
+                    {"slug": prev_slug},
+                    {"$inc": {"stock_qty": prev_qty}}
+                )
+            await db.orders.delete_one({"order_id": doc.get("order_id")})
+            raise HTTPException(status_code=409, detail=f"Out of stock: {prod.get('name', slug)} sold out before checkout completed")
     
     # Generate referral code for this customer
     referral_data = await referral_service.create_referral({
